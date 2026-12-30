@@ -1,0 +1,36 @@
+name: Auto-Retry on macOS Runner Queue Timeout
+
+on:
+  workflow_run:
+    workflows: ["Build ChillioTV Apple TV (.ipa)"]
+    types: [completed]
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  retry-if-unclaimed:
+    if: ${{ github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 6 }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Re-queue if macOS Runner Pool Timed Out Before Compilation
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          REPO: ${{ github.repository }}
+        run: |
+          if gh release view v1.0.0 -R "$REPO" >/dev/null 2>&1; then
+            echo "Release v1.0.0 already published; skipping retry."
+            exit 0
+          fi
+
+          STEP_COUNT=$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" --jq '[.jobs[].steps | length] | add // 0')
+          echo "Previous attempt executed $STEP_COUNT steps (attempt ${{ github.event.workflow_run.run_attempt }})."
+          if [ "$STEP_COUNT" = "0" ]; then
+            echo "No macOS runner was allocated within 15m due to GitHub hosted macOS capacity backlog. Re-running..."
+            sleep 15
+            gh api -X POST "repos/$REPO/actions/runs/$RUN_ID/rerun"
+          else
+            echo "Build steps actually ran and failed; not auto-retrying."
+          fi
