@@ -1,0 +1,92 @@
+name: Build ChillioTV Apple TV (.ipa)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+    inputs:
+      enable_ksplayer:
+        description: "Include KSPlayer via XcodeGen (optional)"
+        required: false
+        default: "false"
+
+permissions:
+  contents: write
+
+jobs:
+  build-tvos-ipa:
+    name: Build tvOS IPA on Cloud macOS
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Compile ChillioTV for Apple TV (tvOS arm64)
+        run: |
+          if [ -d "ChillioTV/ChillioTV.xcodeproj" ]; then
+            cd ChillioTV
+          fi
+
+          if [ "${{ github.event.inputs.enable_ksplayer }}" = "true" ]; then
+            brew install xcodegen
+            xcodegen generate
+            xcodebuild \
+              -project ChillioTV.xcodeproj \
+              -scheme ChillioTV \
+              -sdk appletvos \
+              -configuration Release \
+              -derivedDataPath build \
+              ARCHS=arm64 \
+              ONLY_ACTIVE_ARCH=NO \
+              CODE_SIGN_IDENTITY="" \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGNING_ALLOWED=NO \
+              AD_HOC_CODE_SIGNING_ALLOWED=YES \
+              build
+          else
+            xcodebuild \
+              -project ChillioTV.xcodeproj \
+              -target ChillioTV \
+              -sdk appletvos \
+              -configuration Release \
+              -derivedDataPath build \
+              ARCHS=arm64 \
+              ONLY_ACTIVE_ARCH=NO \
+              CODE_SIGN_IDENTITY="" \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGNING_ALLOWED=NO \
+              AD_HOC_CODE_SIGNING_ALLOWED=YES \
+              clean build
+          fi
+
+          APP_PATH=$(find build -name "ChillioTV.app" -path "*Release-appletvos*" | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "Error: ChillioTV.app was not produced"
+            exit 1
+          fi
+          echo "Found compiled tvOS app at: $APP_PATH"
+          rm -rf "$GITHUB_WORKSPACE/Payload"
+          mkdir -p "$GITHUB_WORKSPACE/Payload"
+          cp -R "$APP_PATH" "$GITHUB_WORKSPACE/Payload/ChillioTV.app"
+          cd "$GITHUB_WORKSPACE"
+          zip -qry ChillioTV-AppleTV.ipa Payload
+
+      - name: Upload Ready-to-Install Apple TV IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChillioTV-AppleTV-IPA
+          path: ChillioTV-AppleTV.ipa
+          retention-days: 30
+
+      - name: Publish Direct Download Release (ChillioTV-AppleTV.ipa)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view v1.0.0 >/dev/null 2>&1; then
+            gh release upload v1.0.0 ChillioTV-AppleTV.ipa --clobber
+          else
+            gh release create v1.0.0 ChillioTV-AppleTV.ipa \
+              --title "ChillioTV v1.0.0 for Apple TV (tvOS 17+)" \
+              --notes "Ready-to-sideload Apple TV (.ipa) built automatically on macOS Xcode. Install from Windows or Mac using Sideloadly or ATVLoadly."
+          fi

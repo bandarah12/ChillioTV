@@ -1,0 +1,31 @@
+name: ChillioTV
+options:
+  bundleIdPrefix: com.chilliotv
+  deploymentTarget:
+    tvOS: "17.0"
+  developmentLanguage: ar
+packages:
+  KSPlayer:
+    url: https://github.com/kingslay/KSPlayer.git
+    from: 2.5.0
+targets:
+  ChillioTV:
+    type: application
+    platform: tvOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: ChillioTV
+        excludes:
+          - Resources/Info.plist
+          - Resources/ChillioTV.entitlements
+    info:
+      path: ChillioTV/Resources/Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.chilliotv.appletv
+        INFOPLIST_FILE: ChillioTV/Resources/Info.plist
+        TARGETED_DEVICE_FAMILY: "3"
+        SWIFT_VERSION: "5.9"
+    dependencies:
+      - package: KSPlayer
+        product: KSPlayer
