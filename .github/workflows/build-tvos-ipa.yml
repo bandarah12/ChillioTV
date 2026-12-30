@@ -16,7 +16,7 @@ permissions:
 jobs:
   build-tvos-ipa:
     name: Build tvOS IPA on Cloud macOS
-    runs-on: macos-15
+    runs-on: macos-latest
 
     steps:
       - name: Checkout Repository
