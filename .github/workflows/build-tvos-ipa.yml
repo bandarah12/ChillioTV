@@ -22,6 +22,16 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      - name: Ensure tvOS SDK is Installed
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks
+          if ! xcodebuild -showsdks | grep -q "appletvos"; then
+            echo "Downloading tvOS platform SDK..."
+            xcodebuild -downloadPlatform tvOS
+            xcodebuild -showsdks
+          fi
+
       - name: Compile ChillioTV for Apple TV (tvOS arm64)
         run: |
           if [ -d "ChillioTV/ChillioTV.xcodeproj" ]; then
@@ -29,40 +39,28 @@ jobs:
           fi
 
           if [ "${{ github.event.inputs.enable_ksplayer }}" = "true" ]; then
-            brew install xcodegen
+            command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
             xcodegen generate
-            xcodebuild \
-              -project ChillioTV.xcodeproj \
-              -scheme ChillioTV \
-              -sdk appletvos \
-              -configuration Release \
-              -derivedDataPath build \
-              ARCHS=arm64 \
-              ONLY_ACTIVE_ARCH=NO \
-              CODE_SIGN_IDENTITY="" \
-              CODE_SIGNING_REQUIRED=NO \
-              CODE_SIGNING_ALLOWED=NO \
-              AD_HOC_CODE_SIGNING_ALLOWED=YES \
-              build
-          else
-            xcodebuild \
-              -project ChillioTV.xcodeproj \
-              -target ChillioTV \
-              -sdk appletvos \
-              -configuration Release \
-              -derivedDataPath build \
-              ARCHS=arm64 \
-              ONLY_ACTIVE_ARCH=NO \
-              CODE_SIGN_IDENTITY="" \
-              CODE_SIGNING_REQUIRED=NO \
-              CODE_SIGNING_ALLOWED=NO \
-              AD_HOC_CODE_SIGNING_ALLOWED=YES \
-              clean build
           fi
+
+          xcodebuild \
+            -project ChillioTV.xcodeproj \
+            -scheme ChillioTV \
+            -sdk appletvos \
+            -configuration Release \
+            -derivedDataPath build \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            build
 
           APP_PATH=$(find build -name "ChillioTV.app" -path "*Release-appletvos*" | head -n 1)
           if [ -z "$APP_PATH" ]; then
             echo "Error: ChillioTV.app was not produced"
+            find build -maxdepth 5
             exit 1
           fi
           echo "Found compiled tvOS app at: $APP_PATH"
@@ -88,5 +86,5 @@ jobs:
           else
             gh release create v1.0.0 ChillioTV-AppleTV.ipa \
               --title "ChillioTV v1.0.0 for Apple TV (tvOS 17+)" \
-              --notes "Ready-to-sideload Apple TV (.ipa) built automatically on macOS Xcode. Install from Windows or Mac using Sideloadly or ATVLoadly."
+              --notes "Ready-to-sideload Apple TV (.ipa) built automatically on macOS Xcode. Install from Windows or Mac using ATVLoadly or Sideloadly."
           fi
